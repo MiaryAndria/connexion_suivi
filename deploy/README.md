@@ -69,8 +69,8 @@ FRONTEND_ORIGIN=http://dsi.exemple.mg
 JWT_SECRET=...
 
 # Elasticsearch
-ES_URL=https://172.27.28.20:9200
-ES_API_KEY=alpnOURLSUJBYTRpOEJWWEpKMTg6a2doMmcxX0lQc2VTbkh1YndHQko1QQ==
+ES_URL=
+ES_API_KEY=
 ES_VERIFY_SSL=true
 
 # Index et champs RÉELS de ton cluster

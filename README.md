@@ -127,14 +127,7 @@ uvicorn app.main:app --reload --port 8000
 API : <http://localhost:8000> · documentation : <http://localhost:8000/docs> ·
 santé : <http://localhost:8000/health>
 
-Comptes créés par le seed :
 
-| Compte | Mot de passe | Rôle |
-|---|---|---|
-| `admin@zital.mg` | `Admin@1234` | administrateur |
-| `lecteur@zital.mg` | `Zital@1234` | lecteur |
-
-> À changer dès la première connexion en environnement partagé.
 
 ### 2. Frontend
 
