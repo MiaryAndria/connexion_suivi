@@ -87,10 +87,18 @@ if [[ ! -f .env ]]; then
     chown "$APP_USER":www-data .env
     chmod 640 .env
 
-    if [[ -n "$DB_PASSWORD" ]]; then
-        sed -i "s|^DATABASE_URL=.*|DATABASE_URL=postgresql+psycopg://${DB_USER}:${DB_PASSWORD}@localhost:5432/${DB_NAME}|" .env
-        sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')|" .env
+    # Si le rôle existait déjà (installation précédente interrompue), son mot
+    # de passe est inconnu : on le réinitialise pour que DATABASE_URL soit
+    # forcément juste. L'application est le seul client de ce rôle.
+    if [[ -z "$DB_PASSWORD" ]]; then
+        DB_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
+        sudo -u postgres psql -c "ALTER ROLE ${DB_USER} PASSWORD '${DB_PASSWORD}';" >/dev/null
+        echo "Mot de passe PostgreSQL réinitialisé pour ${DB_USER} :"
+        echo "   ${DB_PASSWORD}"
     fi
+
+    sed -i "s|^DATABASE_URL=.*|DATABASE_URL=postgresql+psycopg://${DB_USER}:${DB_PASSWORD}@localhost:5432/${DB_NAME}|" .env
+    sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')|" .env
 
     echo
     echo "############################################################"
