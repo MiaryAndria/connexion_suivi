@@ -68,6 +68,16 @@ sudo -u postgres psql -tc "SELECT 1 FROM pg_database WHERE datname='${DB_NAME}'"
 
 echo "== 4. Environnement Python =="
 cd "$APP_DIR/code/backend"
+# Un clone fait avec sudo appartient à root : on remet les droits juste avant,
+# sinon `sudo -u dsi python -m venv` échoue (Permission denied sur .venv).
+chown -R "$APP_USER":www-data "$APP_DIR"
+
+# Un .venv créé par une tentative précédente en root est inutilisable : on le
+# recrée plutôt que de faire échouer l'installation.
+if [[ -d .venv ]] && [[ ! -x .venv/bin/python ]]; then
+    echo "(.venv incomplet détecté : recréation)"
+    rm -rf .venv
+fi
 [[ -d .venv ]] || sudo -u "$APP_USER" python3 -m venv .venv
 sudo -u "$APP_USER" .venv/bin/pip install --upgrade pip
 sudo -u "$APP_USER" .venv/bin/pip install -r requirements.txt
