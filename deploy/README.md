@@ -1,0 +1,221 @@
+# Déploiement Ubuntu — DSI_INFRA / FAI Monitoring
+
+Procédure de mise en production sur un serveur **Ubuntu 22.04 / 24.04**.
+Architecture cible :
+
+```
+Navigateur ──► Nginx :80  ──► /var/www/dsi-infra   (build React)
+                     └──────► /api  ─► 127.0.0.1:8000  (uvicorn + FastAPI)
+                                              └────► PostgreSQL (comptes + référentiel)
+                                              └────► Elasticsearch (données de trafic)
+```
+
+| Élément | Rôle |
+|---|---|
+| `install-ubuntu.sh` | installation complète, idempotente |
+| `update-ubuntu.sh` | mise à jour après `git pull` |
+| `dsi-infra-api.service` | unité systemd de l'API |
+| `nginx-dsi-infra.conf` | site Nginx (SPA + proxy `/api`) |
+
+---
+
+## 1. Ce dont tu as besoin avant de commencer
+
+1. Un serveur Ubuntu avec **sudo**.
+2. Le dépôt accessible depuis le serveur (`git clone` par HTTPS ou SSH).
+3. L'**URL Elasticsearch** et sa **clé API**, joignables **depuis le serveur**
+   (c'est le point à vérifier en premier : `curl -k https://IP:9200`).
+4. Un nom de domaine ou une IP pour `server_name`.
+
+> Le `.env` du backend **n'est pas versionné** (volontairement : il contient le secret
+> JWT et la clé Elasticsearch). Il faut le créer sur le serveur — c'est l'étape 3.
+
+---
+
+## 2. Récupérer le projet
+
+```bash
+sudo mkdir -p /opt && cd /opt
+sudo git clone <URL_DU_DEPOT> dsi-infra
+```
+
+L'utilisateur `dsi` créé par le script doit pouvoir lire le dossier :
+
+```bash
+sudo groupadd -f www-data
+```
+
+---
+
+## 3. Configurer le backend (`.env`)
+
+C'est **l'étape critique**. Crée le fichier depuis le modèle :
+
+```bash
+cd /opt/dsi-infra/code/backend
+sudo cp .env.example .env
+sudo nano .env
+```
+
+Les quatre valeurs qui changent en production :
+
+```env
+ENV=production
+
+# PostgreSQL local (mot de passe choisi à l'étape 3 bis)
+DATABASE_URL=postgresql+psycopg://dsi_app:TON_MOT_DE_PASSE@localhost:5432/dsi_infra
+
+# Origine publique du SITE (pas du serveur) : sert au CORS et aux cookies
+FRONTEND_ORIGIN=https://dsi.exemple.mg
+
+# Secret JWT : à générer, jamais réutiliser celui de dev
+JWT_SECRET=...
+
+# Elasticsearch
+ES_URL=https://172.27.28.20:9200
+ES_API_KEY=alpnOURLSUJBYTRpOEJWWEpKMTg6a2doMmcxX0lQc2VTbkh1YndHQko1QQ==
+ES_VERIFY_SSL=true
+
+# Index et champs RÉELS de ton cluster
+ES_INDEX_TRAFFIC=filebeat-*
+ES_INDEX_DEVICES=filebeat-*
+ES_INDEX_URLS=filebeat-*
+ES_LINK_FIELD=observer.egress.interface.name
+ES_IN_FIELD=source.bytes
+ES_OUT_FIELD=destination.bytes
+ES_IP_FIELD=source.ip
+ES_HOSTNAME_FIELD=fortinet.firewall.srcname
+ES_SRC_INTERFACE_FIELD=observer.ingress.interface.name
+
+# Référentiel des filiales (fichier à la racine du dépôt)
+FILIALES_CSV_PATH=/opt/dsi-infra/reseaux_filiales.csv
+```
+
+Générer le secret :
+
+```bash
+python3 -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Puis verrouiller le fichier (il contient des secrets) :
+
+```bash
+sudo chown dsi:www-data .env
+sudo chmod 640 .env
+```
+
+### 3 bis. Mot de passe PostgreSQL
+
+Choisis `TON_MOT_DE_PASSE` et reporte-le dans deux endroits : le `.env` ci-dessus et la
+création du rôle (le script utilise `CHANGER_MOI` par défaut — change-le **avant** de
+lancer l'installation, ou exécute après coup) :
+
+```bash
+sudo -u postgres psql -c "ALTER ROLE dsi_app PASSWORD 'TON_MOT_DE_PASSE';"
+```
+
+---
+
+## 4. Lancer l'installation
+
+```bash
+cd /opt/dsi-infra
+sudo bash deploy/install-ubuntu.sh dsi.exemple.mg
+```
+
+Le script enchaîne :
+
+1. paquets (`python3-venv`, PostgreSQL, Nginx, Node 20, git) ;
+2. utilisateur système `dsi` ;
+3. rôle et base PostgreSQL `dsi_infra` ;
+4. `.venv` + `pip install -r requirements.txt` ;
+5. `alembic upgrade head` puis import du référentiel filiales ;
+6. `npm ci` + `npm run build` → copie dans `/var/www/dsi-infra` ;
+7. service systemd + site Nginx.
+
+> Si le `.env` manque, le script s'arrête après l'avoir copié : remplis-le (étape 3)
+> puis relance la même commande.
+
+À la fin :
+
+```bash
+systemctl status dsi-infra-api
+curl -I http://dsi.exemple.mg/
+curl http://127.0.0.1:8000/health
+```
+
+---
+
+## 5. Créer le compte administrateur
+
+```bash
+cd /opt/dsi-infra/code/backend
+sudo -u dsi .venv/bin/python -m scripts.seed
+```
+
+Comptes créés : `admin@zital.mg` / `Admin@1234` (admin) et `lecteur@zital.mg` /
+`Zital@1234` (lecteur). **Change les mots de passe immédiatement** — l'application n'a
+pas d'écran de changement de mot de passe, donc passe par une mise à jour en base ou
+supprime le seed après la première connexion.
+
+---
+
+## 6. HTTPS (fortement recommandé)
+
+`ENV=production` active HSTS, et les cookies de session sont `SameSite=Strict` : il faut
+du HTTPS pour que la connexion fonctionne depuis un navigateur distant.
+
+```bash
+sudo apt install -y certbot python3-certbot-nginx
+sudo certbot --nginx -d dsi.exemple.mg
+```
+
+Certbot réécrit le bloc Nginx et installe le renouvellement automatique.
+
+---
+
+## 7. Mettre à jour
+
+```bash
+sudo bash /opt/dsi-infra/deploy/update-ubuntu.sh
+```
+
+Le script fait `git pull`, réinstalle les dépendances, applique les migrations, rebuild le
+frontend et redémarre l'API. Le `.env` et le CSV de référentiel ne sont jamais écrasés.
+
+---
+
+## 8. Vérifications et dépannage
+
+| Symptôme | Cause probable | Action |
+|---|---|---|
+| 502 sur `/api` | l'API ne tourne pas | `journalctl -u dsi-infra-api -n 50` |
+| 503 « Elasticsearch indisponible » | cluster injoignable depuis le serveur | `curl -k -H "Authorization: ApiKey …" https://IP:9200` |
+| Page blanche | build frontend pas copié | `ls /var/www/dsi-infra` puis relancer l'étape 6 |
+| Connexion impossible mais API OK | `FRONTEND_ORIGIN` ne correspond pas à l'URL du navigateur | corriger `.env`, `systemctl restart dsi-infra-api` |
+| Les filiales sont vides | CSV non trouvé | vérifier `FILIALES_CSV_PATH` |
+| Erreur 504 sur les tops | agrégation longue | `proxy_read_timeout` déjà à 120 s dans le Nginx fourni |
+
+Commandes utiles :
+
+```bash
+sudo journalctl -u dsi-infra-api -f          # logs API
+sudo tail -f /var/log/nginx/error.log        # logs Nginx
+sudo -u dsi /opt/dsi-infra/code/backend/.venv/bin/pytest -q   # tests
+```
+
+---
+
+## 9. Points d'attention spécifiques à ce projet
+
+- **Un seul worker uvicorn.** Le référentiel filiales est mis en cache par processus
+  (`lru_cache`) et le rate-limit SlowAPI est en mémoire. Passer à `--workers 2` dupliquerait
+  les compteurs ; si tu veux scaler, il faut d'abord un cache partagé (Redis).
+- **Les index et champs Elasticsearch du `.env` doivent correspondre au cluster réel.**
+  Ceux fournis ici visent `filebeat-*` ; les valeurs par défaut du code (`fai-traffic-*`)
+  ne verront rien. Le backoffice permet de les corriger sans redémarrage.
+- **Pas d'historique en base** : PostgreSQL ne contient que les comptes et le référentiel
+  (`filiales`, `reseaux`, `reseau_filiale`). Le référentiel est rechargé au démarrage ;
+  après une modification du CSV, `systemctl restart dsi-infra-api` suffit.
+- **Le CSV de référentiel** (`reseaux_filiales.csv`) est versionné à la racine ; chemins
+  résolus par `FILIALES_CSV_PATH` ou, à défaut, par rapport au code.

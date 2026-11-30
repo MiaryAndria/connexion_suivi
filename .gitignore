@@ -1,0 +1,96 @@
+# ===========================================================================
+# DSI_INFRA / FAI Monitoring — fichiers exclus du dépôt
+# ===========================================================================
+
+# ---------------------------------------------------------------------------
+# Secrets et configuration locale
+# ---------------------------------------------------------------------------
+# Les .env contiennent le secret JWT et la clé API Elasticsearch.
+# Seuls les .env.example sont versionnés.
+.env
+.env.*
+!.env.example
+
+# ---------------------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+ENV/
+env/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Caches d'outils
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.cache/
+
+# ---------------------------------------------------------------------------
+# Node / frontend
+# ---------------------------------------------------------------------------
+node_modules/
+dist/
+dist-ssr/
+.vite/
+*.local
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ---------------------------------------------------------------------------
+# Base de données et sauvegardes
+# ---------------------------------------------------------------------------
+*.dump
+*.sql.gz
+*.sqlite
+*.sqlite3
+backups/
+
+# ---------------------------------------------------------------------------
+# Outils de l'éditeur / assistants
+# ---------------------------------------------------------------------------
+.commandcode/
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# ---------------------------------------------------------------------------
+# Système d'exploitation
+# ---------------------------------------------------------------------------
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# ---------------------------------------------------------------------------
+# Artefacts divers
+# ---------------------------------------------------------------------------
+# Captures et sorties de test générées localement
+*full-page
+*.log
+!deploy/*.log

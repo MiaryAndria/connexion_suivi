@@ -1,0 +1,32 @@
+[Unit]
+Description=DSI_INFRA — API FAI Monitoring (FastAPI)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=dsi
+Group=www-data
+WorkingDirectory=/opt/dsi-infra/code/backend
+EnvironmentFile=/opt/dsi-infra/code/backend/.env
+# Un seul worker : le référentiel filiales est mis en cache par processus et
+# le rate-limit SlowAPI est en mémoire. Passer à 2+ workers si besoin de débit.
+ExecStart=/opt/dsi-infra/code/backend/.venv/bin/uvicorn app.main:app \
+    --host 127.0.0.1 \
+    --port 8000 \
+    --proxy-headers \
+    --forwarded-allow-ips=127.0.0.1
+Restart=always
+RestartSec=3
+
+# Durcissement
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/dsi-infra/code/backend
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

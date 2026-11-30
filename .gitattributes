@@ -1,0 +1,18 @@
+# Normalisation des fins de ligne.
+# Le dépôt est développé sous Windows mais déployé sous Linux : sans cela,
+# les scripts shell arrivent avec des CRLF et `bash` échoue ("\r: command not found").
+
+* text=auto eol=lf
+
+# Scripts shell : LF obligatoire.
+*.sh text eol=lf
+
+# Fichiers qui doivent conserver leurs octets tels quels.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.xlsx binary
