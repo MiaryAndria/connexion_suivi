@@ -39,11 +39,7 @@ sudo mkdir -p /opt && cd /opt
 sudo git clone <URL_DU_DEPOT> dsi-infra
 ```
 
-L'utilisateur `dsi` créé par le script doit pouvoir lire le dossier :
-
-```bash
-sudo groupadd -f www-data
-```
+> La branche du dépôt s'appelle **`master`** (pas `main`).
 
 ---
 
@@ -65,8 +61,9 @@ ENV=production
 # PostgreSQL local (mot de passe choisi à l'étape 3 bis)
 DATABASE_URL=postgresql+psycopg://dsi_app:TON_MOT_DE_PASSE@localhost:5432/dsi_infra
 
-# Origine publique du SITE (pas du serveur) : sert au CORS et aux cookies
-FRONTEND_ORIGIN=https://dsi.exemple.mg
+# Origine publique du SITE (pas du serveur) : sert au CORS et aux cookies.
+# Accès par IP : FRONTEND_ORIGIN=http://192.168.1.50  (sans slash final)
+FRONTEND_ORIGIN=http://dsi.exemple.mg
 
 # Secret JWT : à générer, jamais réutiliser celui de dev
 JWT_SECRET=...
@@ -106,9 +103,8 @@ sudo chmod 640 .env
 
 ### 3 bis. Mot de passe PostgreSQL
 
-Choisis `TON_MOT_DE_PASSE` et reporte-le dans deux endroits : le `.env` ci-dessus et la
-création du rôle (le script utilise `CHANGER_MOI` par défaut — change-le **avant** de
-lancer l'installation, ou exécute après coup) :
+Le script crée le rôle `dsi_app` avec un **mot de passe aléatoire** et l'affiche une seule
+fois. Reporte-le dans le `DATABASE_URL` du `.env`. Pour le changer ensuite :
 
 ```bash
 sudo -u postgres psql -c "ALTER ROLE dsi_app PASSWORD 'TON_MOT_DE_PASSE';"
@@ -120,28 +116,35 @@ sudo -u postgres psql -c "ALTER ROLE dsi_app PASSWORD 'TON_MOT_DE_PASSE';"
 
 ```bash
 cd /opt/dsi-infra
+
+# Accès par IP (cas le plus courant en réseau interne)
+sudo bash deploy/install-ubuntu.sh
+
+# ou accès par nom de domaine
 sudo bash deploy/install-ubuntu.sh dsi.exemple.mg
 ```
 
 Le script enchaîne :
 
 1. paquets (`python3-venv`, PostgreSQL, Nginx, Node 20, git) ;
-2. utilisateur système `dsi` ;
+2. utilisateur système `dsi` + droits sur `/opt/dsi-infra` ;
 3. rôle et base PostgreSQL `dsi_infra` ;
 4. `.venv` + `pip install -r requirements.txt` ;
 5. `alembic upgrade head` puis import du référentiel filiales ;
 6. `npm ci` + `npm run build` → copie dans `/var/www/dsi-infra` ;
-7. service systemd + site Nginx.
+7. service systemd `dsi-infra-api` (activé au démarrage) ;
+8. site Nginx (activé au démarrage).
 
-> Si le `.env` manque, le script s'arrête après l'avoir copié : remplis-le (étape 3)
-> puis relance la même commande.
+> **Premier lancement** : le script crée le `.env` puis **s'arrête** pour que tu le
+> complètes (clé Elasticsearch notamment). Édite-le puis relance exactement la même
+> commande : tout reprend là où il s'était arrêté.
 
 À la fin :
 
 ```bash
 systemctl status dsi-infra-api
-curl -I http://dsi.exemple.mg/
 curl http://127.0.0.1:8000/health
+curl -I http://<IP_DU_SERVEUR>/
 ```
 
 ---

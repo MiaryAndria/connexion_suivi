@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Installation complète de DSI_INFRA sur Ubuntu 22.04 / 24.04.
 #
-#   sudo bash deploy/install-ubuntu.sh dsi.exemple.mg
+#   cd /opt/dsi-infra
+#   sudo bash deploy/install-ubuntu.sh            # accès par adresse IP
+#   sudo bash deploy/install-ubuntu.sh dsi.exemple.mg   # accès par nom de domaine
 #
-# Le script installe les dépendances système, crée l'utilisateur applicatif,
-# l'environnement Python, applique les migrations et prépare le build frontend.
-# Il est idempotent : on peut le relancer après une mise à jour du dépôt.
+# Le script est idempotent : on peut le relancer après une correction.
 set -euo pipefail
 
-DOMAIN="${1:-dsi-infra.local}"
+DOMAIN="${1:-_}"
 APP_DIR="/opt/dsi-infra"
 WEB_DIR="/var/www/dsi-infra"
 APP_USER="dsi"
@@ -17,6 +17,12 @@ DB_USER="dsi_app"
 
 if [[ $EUID -ne 0 ]]; then
     echo "Ce script doit être lancé avec sudo." >&2
+    exit 1
+fi
+
+if [[ ! -d "$APP_DIR/code/backend" ]]; then
+    echo "Dépôt introuvable dans $APP_DIR. Clone d'abord le projet :" >&2
+    echo "  sudo git clone <URL_DU_DEPOT> $APP_DIR" >&2
     exit 1
 fi
 
@@ -29,19 +35,34 @@ apt-get install -y \
     curl git rsync
 
 # Node 20 (dépôt officiel NodeSource) — Ubuntu fournit une version trop ancienne.
-if ! command -v node >/dev/null || [[ "$(node -v | cut -c2-3)" -lt 18 ]]; then
+NODE_MAJOR="$(node -v 2>/dev/null | sed 's/^v//' | cut -d. -f1 || echo 0)"
+if [[ "${NODE_MAJOR:-0}" -lt 18 ]]; then
     curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
     apt-get install -y nodejs
 fi
 
 echo "== 2. Utilisateur applicatif =="
-id -u "$APP_USER" >/dev/null 2>&1 || useradd --system --create-home --shell /usr/sbin/nologin "$APP_USER"
+id -u "$APP_USER" >/dev/null 2>&1 \
+    || useradd --system --create-home --shell /usr/sbin/nologin "$APP_USER"
+# Sans ce chown, `sudo -u dsi pip install` échoue : le dépôt appartient à root.
+chown -R "$APP_USER":www-data "$APP_DIR"
+chmod +x "$APP_DIR"/deploy/*.sh
+
 mkdir -p "$WEB_DIR"
 chown -R "$APP_USER":www-data "$WEB_DIR"
 
 echo "== 3. Base PostgreSQL =="
-sudo -u postgres psql -tc "SELECT 1 FROM pg_roles WHERE rolname='${DB_USER}'" | grep -q 1 \
-    || sudo -u postgres psql -c "CREATE ROLE ${DB_USER} LOGIN PASSWORD 'CHANGER_MOI';"
+systemctl enable --now postgresql
+
+DB_PASSWORD=""
+if ! sudo -u postgres psql -tc "SELECT 1 FROM pg_roles WHERE rolname='${DB_USER}'" | grep -q 1; then
+    # Mot de passe aléatoire : affiché une seule fois, à reporter dans .env.
+    DB_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
+    sudo -u postgres psql -c "CREATE ROLE ${DB_USER} LOGIN PASSWORD '${DB_PASSWORD}';"
+    echo "Mot de passe PostgreSQL créé pour ${DB_USER} :"
+    echo "   ${DB_PASSWORD}"
+    echo "   Reporte-le dans DATABASE_URL du .env"
+fi
 sudo -u postgres psql -tc "SELECT 1 FROM pg_database WHERE datname='${DB_NAME}'" | grep -q 1 \
     || sudo -u postgres createdb -O "${DB_USER}" "${DB_NAME}"
 
@@ -52,15 +73,29 @@ sudo -u "$APP_USER" .venv/bin/pip install --upgrade pip
 sudo -u "$APP_USER" .venv/bin/pip install -r requirements.txt
 
 if [[ ! -f .env ]]; then
-    echo "!! .env absent : copie du modèle. Édite-le puis relance le script." >&2
     cp .env.example .env
     chown "$APP_USER":www-data .env
     chmod 640 .env
+
+    if [[ -n "$DB_PASSWORD" ]]; then
+        sed -i "s|^DATABASE_URL=.*|DATABASE_URL=postgresql+psycopg://${DB_USER}:${DB_PASSWORD}@localhost:5432/${DB_NAME}|" .env
+        sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')|" .env
+    fi
+
+    echo
+    echo "############################################################"
+    echo "# Le fichier .env vient d'être créé : il faut le compléter."
+    echo "#   sudo nano $APP_DIR/code/backend/.env"
+    echo "#"
+    echo "# Puis relancer cette même commande."
+    echo "############################################################"
+    exit 0
 fi
 
 echo "== 5. Migrations et référentiel =="
 sudo -u "$APP_USER" .venv/bin/alembic upgrade head
-sudo -u "$APP_USER" .venv/bin/python -m scripts.import_referentiel || true
+sudo -u "$APP_USER" .venv/bin/python -m scripts.import_referentiel || \
+    echo "(référentiel non importé : vérifie FILIALES_CSV_PATH et le CSV)"
 
 echo "== 6. Build du frontend =="
 cd "$APP_DIR/code/frontend"
@@ -69,21 +104,28 @@ sudo -u "$APP_USER" npm run build
 rsync -a --delete dist/ "$WEB_DIR/"
 chown -R root:www-data "$WEB_DIR"
 
-echo "== 7. Services =="
+echo "== 7. API (systemd) =="
+cp "$APP_DIR/deploy/dsi-infra-api.service" /etc/systemd/system/dsi-infra-api.service
+systemctl daemon-reload
+systemctl enable dsi-infra-api
+systemctl restart dsi-infra-api
+
+echo "== 8. Nginx =="
 sed "s/dsi-infra.local/${DOMAIN}/" "$APP_DIR/deploy/nginx-dsi-infra.conf" \
     > /etc/nginx/sites-available/dsi-infra
 ln -sf /etc/nginx/sites-available/dsi-infra /etc/nginx/sites-enabled/dsi-infra
 rm -f /etc/nginx/sites-enabled/default
 nginx -t
+systemctl enable nginx
 systemctl reload nginx
 
-cp "$APP_DIR/deploy/dsi-infra-api.service" /etc/systemd/system/dsi-infra-api.service
-systemctl daemon-reload
-systemctl enable --now dsi-infra-api
-systemctl restart dsi-infra-api
-
+IP="$(hostname -I | awk '{print $1}')"
 echo
 echo "Installation terminée."
-echo "  API    : systemctl status dsi-infra-api"
-echo "  Nginx  : curl -I http://${DOMAIN}/"
-echo "  Logs   : journalctl -u dsi-infra-api -f"
+echo
+echo "  Application : http://${IP}/"
+echo "  API santé   : curl http://127.0.0.1:8000/health"
+echo "  Statut API  : systemctl status dsi-infra-api"
+echo "  Logs API    : journalctl -u dsi-infra-api -f"
+echo
+echo "Comptes à créer : sudo -u ${APP_USER} $APP_DIR/code/backend/.venv/bin/python -m scripts.seed"
