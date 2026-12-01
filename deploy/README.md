@@ -120,19 +120,34 @@ cd /opt/dsi-infra
 # Accès par IP, port 8080 (si le port 80 est déjà utilisé sur le serveur)
 sudo bash deploy/install-ubuntu.sh
 
-# ou en choisissant le port
+# Choisir le port
 sudo bash deploy/install-ubuntu.sh _ 8090
 
-# ou accès par nom de domaine, port 80
+# Choisir le port ET l'adresse d'écoute (si le serveur a plusieurs IP)
+sudo bash deploy/install-ubuntu.sh _ 8090 172.27.28.60
+
+# Nom de domaine sur le port 80
 sudo bash deploy/install-ubuntu.sh dsi.exemple.mg 80
 ```
 
-Le deuxième argument est le **port HTTP** (8080 par défaut). Il est reporté à la fois
-dans le site Nginx et dans l'URL affichée en fin d'installation. Pense à ouvrir ce port
-dans le pare-feu :
+Arguments : `<domaine_ou_->_> <port_http> <adresse_ecoute_ou_rien>`.
+Sans adresse, Nginx écoute sur **toutes** les interfaces — c'est le cas le plus
+courant et le plus simple.
+
+> **IP et port sont indépendants.** L'IP (`172.27.28.25`) est celle de la machine,
+> fixée par le réseau ; le port (`8080`, `8090`…) est ton choix. Changer de port ne
+> demande pas de changer d'IP.
+
+Pense à ouvrir le port choisi dans le pare-feu :
 
 ```bash
 sudo ufw allow 8080/tcp
+```
+
+`FRONTEND_ORIGIN` du `.env` doit contenir **l'URL complète avec le port** :
+
+```env
+FRONTEND_ORIGIN=http://172.27.28.25:8080
 ```
 
 > Le site Nginx par défaut n'est plus supprimé : si une autre application occupe déjà

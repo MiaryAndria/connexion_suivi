@@ -9,9 +9,14 @@
 set -euo pipefail
 
 DOMAIN="${1:-_}"
-# Le port 80 peut déjà être pris (autre site sur le serveur). 8080 par défaut,
-# surchargeable : sudo bash install-ubuntu.sh <domaine_ou_->_ <port>
+# Le port 80 peut déjà être pris (autre site sur le serveur). 8080 par défaut.
+#   2e argument : port HTTP
+#   3e argument : adresse d'écoute (vide = toutes les interfaces)
+# Sans adresse, Nginx écoute sur toutes les IP : une seule suffit pour le site,
+# et `hostname -I` donnera l'adresse à utiliser dans le navigateur.
+#   sudo bash install-ubuntu.sh <domaine_ou_->_ <port> <ip_ou_rien>
 HTTP_PORT="${2:-8080}"
+BIND_ADDR="${3:-}"
 APP_DIR="/opt/dsi-infra"
 WEB_DIR="/var/www/dsi-infra"
 APP_USER="dsi"
@@ -147,8 +152,15 @@ systemctl daemon-reload
 systemctl enable dsi-infra-api
 systemctl restart dsi-infra-api
 
-echo "== 8. Nginx (port ${HTTP_PORT}) =="
-sed -e "s/dsi-infra.local/${DOMAIN}/" -e "s/PORT_PLACEHOLDER/${HTTP_PORT}/" \
+echo "== 8. Nginx (port ${HTTP_PORT}${BIND_ADDR:+, adresse ${BIND_ADDR}}) =="
+# Avec adresse : "172.27.28.60:8080". Sans : "8080" (toutes les interfaces).
+if [[ -n "$BIND_ADDR" ]]; then
+    LISTEN_VALUE="${BIND_ADDR}:${HTTP_PORT}"
+else
+    LISTEN_VALUE="${HTTP_PORT}"
+fi
+sed -e "s/dsi-infra.local/${DOMAIN}/" \
+    -e "s/LISTEN_PLACEHOLDER/${LISTEN_VALUE}/" \
     "$APP_DIR/deploy/nginx-dsi-infra.conf" > /etc/nginx/sites-available/dsi-infra
 ln -sf /etc/nginx/sites-available/dsi-infra /etc/nginx/sites-enabled/dsi-infra
 # Ne pas supprimer le site par défaut : sur ce serveur, le port 80 peut être
@@ -157,7 +169,7 @@ nginx -t
 systemctl enable nginx
 systemctl reload nginx
 
-IP="$(hostname -I | awk '{print $1}')"
+IP="${BIND_ADDR:-$(hostname -I | awk '{print $1}')}"
 echo
 echo "Installation terminée."
 echo
@@ -165,5 +177,7 @@ echo "  Application : http://${IP}:${HTTP_PORT}/"
 echo "  API santé   : curl http://127.0.0.1:8000/health"
 echo "  Statut API  : systemctl status dsi-infra-api"
 echo "  Logs API    : journalctl -u dsi-infra-api -f"
+echo
+echo "Rappel : FRONTEND_ORIGIN du .env doit valoir http://${IP}:${HTTP_PORT}"
 echo
 echo "Comptes à créer : sudo -u ${APP_USER} $APP_DIR/code/backend/.venv/bin/python -m scripts.seed"
