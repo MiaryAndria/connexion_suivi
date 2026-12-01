@@ -53,9 +53,26 @@ class Settings(BaseSettings):
     es_demo_fallback: bool = False
     refresh_interval_seconds: int = 30
 
+    # Le cookie de rafraîchissement n'est envoyé par le navigateur qu'en HTTPS
+    # quand `secure` est actif. Dissocié de `env` : un déploiement en production
+    # accessible en HTTP sur le réseau interne (avant d'avoir un domaine) doit
+    # pouvoir fonctionner. Forcer à true dès que le site passe en HTTPS.
+    cookie_secure: bool | None = None
+
     @property
     def is_production(self) -> bool:
         return self.env.lower() == "production"
+
+    @property
+    def refresh_cookie_secure(self) -> bool:
+        """`Secure` sur le cookie de session.
+
+        Par défaut : actif en production. `COOKIE_SECURE` permet de forcer
+        true/false, notamment pour un accès HTTP sur réseau interne.
+        """
+        if self.cookie_secure is not None:
+            return self.cookie_secure
+        return self.is_production
 
     @field_validator("jwt_secret")
     @classmethod
