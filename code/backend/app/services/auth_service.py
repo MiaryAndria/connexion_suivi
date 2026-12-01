@@ -214,6 +214,7 @@ def update_profile(
     admin_password: str,
     full_name: str | None,
     new_password: str | None,
+    role: Role | None = None,
 ) -> User:
     """Modifie un compte depuis sa page dédiée.
 
@@ -231,6 +232,13 @@ def update_profile(
     changed = False
     if full_name and full_name != user.full_name:
         user.full_name = full_name
+        changed = True
+
+    if role is not None and role != user.role:
+        # On ne peut pas retirer les droits du dernier administrateur actif.
+        if user.role == Role.admin and user.is_active:
+            _ensure_not_last_admin(db, user)
+        user.role = role
         changed = True
 
     password = (new_password or "").strip()

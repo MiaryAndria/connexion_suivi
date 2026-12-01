@@ -405,3 +405,73 @@ def test_admin_can_fetch_single_user(client, admin_headers):
     response = client.get(f"/api/v1/users/{user_id}", headers=admin_headers)
     assert response.status_code == 200
     assert response.json()["email"] == "lecteur@zital.mg"
+
+
+# ---------------------------------------------------------------------------
+# Rôle depuis la page dédiée
+# ---------------------------------------------------------------------------
+def test_profile_promotes_reader(client, admin_headers):
+    user_id = _reader_id(client, admin_headers)
+    response = client.put(
+        f"/api/v1/users/{user_id}/profile",
+        json={"role": "admin", "admin_password": "Admin@1234"},
+        headers=admin_headers,
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["role"] == "admin"
+
+
+def test_profile_demotes_reader(client, admin_headers):
+    user_id = _reader_id(client, admin_headers)
+    # Promotion puis rétrogradation : on vérifie les deux sens.
+    client.put(
+        f"/api/v1/users/{user_id}/profile",
+        json={"role": "admin", "admin_password": "Admin@1234"},
+        headers=admin_headers,
+    )
+    response = client.put(
+        f"/api/v1/users/{user_id}/profile",
+        json={"role": "lecteur", "admin_password": "Admin@1234"},
+        headers=admin_headers,
+    )
+    assert response.status_code == 200
+    assert response.json()["role"] == "lecteur"
+
+
+def test_profile_cannot_demote_last_admin(client, admin_headers):
+    """Le dernier admin ne peut pas perdre son rôle, même via la page dédiée."""
+    listing = client.get("/api/v1/users", headers=admin_headers).json()
+    me = next(u for u in listing if u["email"] == "admin@zital.mg")
+
+    response = client.put(
+        f"/api/v1/users/{me['id']}/profile",
+        json={"role": "lecteur", "admin_password": "Admin@1234"},
+        headers=admin_headers,
+    )
+    assert response.status_code == 409
+    assert "dernier administrateur" in response.json()["detail"].lower()
+
+
+def test_profile_combines_name_role_and_password(client, admin_headers):
+    user_id = _reader_id(client, admin_headers)
+    response = client.put(
+        f"/api/v1/users/{user_id}/profile",
+        json={
+            "full_name": "Tout Modifié",
+            "role": "admin",
+            "new_password": "Combo12345",
+            "confirm_password": "Combo12345",
+            "admin_password": "Admin@1234",
+        },
+        headers=admin_headers,
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["full_name"] == "Tout Modifié"
+    assert body["role"] == "admin"
+
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "lecteur@zital.mg", "password": "Combo12345"},
+    )
+    assert login.status_code == 200

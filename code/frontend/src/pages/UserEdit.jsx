@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { Badge } from "../components/ui/Badge";
 import { Card, CardHeader } from "../components/ui/Card";
 import { ErrorState } from "../components/ui/Feedback";
-import { Field, Input, PasswordInput } from "../components/ui/Form";
+import { Field, Input, PasswordInput, Select } from "../components/ui/Form";
 import { LoadingBar } from "../components/ui/LoadingBar";
 import { fmtFullDateTime } from "../lib/format";
 import { apiErrorMessage } from "../services/api";
@@ -24,6 +24,7 @@ export function UserEdit() {
   });
 
   const [fullName, setFullName] = useState(null);
+  const [role, setRole] = useState(null);
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [adminPassword, setAdminPassword] = useState("");
@@ -53,6 +54,7 @@ export function UserEdit() {
     try {
       await usersService.updateProfile(id, {
         fullName: fullName ?? user.full_name,
+        role: role ?? user.role,
         newPassword,
         confirmPassword,
         adminPassword,
@@ -129,8 +131,20 @@ export function UserEdit() {
               <Field label="Adresse e-mail" hint="Non modifiable">
                 <Input value={user.email} disabled />
               </Field>
-              <Field label="Rôle" hint="Modifiable depuis la liste des utilisateurs">
-                <Input value={ROLE_LABELS[user.role] ?? user.role} disabled />
+              <Field label="Rôle" hint="Un lecteur n'accède pas au backoffice">
+                <Select
+                  value={role ?? user.role}
+                  onChange={(event) => {
+                    setRole(event.target.value);
+                    setError("");
+                  }}
+                >
+                  {Object.entries(ROLE_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </Select>
               </Field>
             </div>
 

@@ -93,6 +93,7 @@ def update_profile(
         user_id=user_id,
         admin_password=payload.admin_password,
         full_name=payload.full_name,
+        role=payload.role,
         new_password=payload.new_password,
     )
     return UserAdminRead.model_validate(updated)

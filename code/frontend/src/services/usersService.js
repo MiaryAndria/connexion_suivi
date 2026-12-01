@@ -18,13 +18,14 @@ export const usersService = {
   },
 
   /**
-   * Édition depuis la page dédiée : nom et/ou mot de passe.
+   * Édition depuis la page dédiée : nom, rôle et/ou mot de passe.
    * `adminPassword` est le mot de passe de l'administrateur connecté.
    * Un `newPassword` vide conserve le mot de passe existant.
    */
-  async updateProfile(userId, { fullName, newPassword, confirmPassword, adminPassword }) {
+  async updateProfile(userId, { fullName, role, newPassword, confirmPassword, adminPassword }) {
     const { data } = await api.put(`/users/${userId}/profile`, {
       full_name: fullName ?? null,
+      role: role ?? null,
       new_password: newPassword || null,
       confirm_password: confirmPassword || null,
       admin_password: adminPassword,

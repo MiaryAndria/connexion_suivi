@@ -82,6 +82,7 @@ class UserProfileUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     full_name: str | None = Field(default=None, min_length=2, max_length=120)
+    role: Role | None = None
     new_password: str | None = Field(default=None, max_length=128)
     confirm_password: str | None = Field(default=None, max_length=128)
     admin_password: str = Field(min_length=1, max_length=128)

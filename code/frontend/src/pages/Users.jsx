@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
 import { Badge } from "../components/ui/Badge";
 import { Card, CardHeader } from "../components/ui/Card";
 import { EmptyState, ErrorState } from "../components/ui/Feedback";
-import { PasswordInput, Select } from "../components/ui/Form";
+import { PasswordInput } from "../components/ui/Form";
 import { LoadingBar } from "../components/ui/LoadingBar";
 import { fmtFullDateTime } from "../lib/format";
 import { useAuth } from "../hooks/useAuth";
@@ -14,23 +14,6 @@ import { authService } from "../services/authService";
 import { usersService } from "../services/usersService";
 
 const ROLE_LABELS = { admin: "Administrateur", lecteur: "Lecteur" };
-
-function Roles({ user, onChange, disabled, saving }) {
-  return (
-    <Select
-      value={user.role}
-      disabled={disabled || saving}
-      onChange={(event) => onChange(event.target.value)}
-      aria-label={`Rôle de ${user.email}`}
-    >
-      {Object.entries(ROLE_LABELS).map(([value, label]) => (
-        <option key={value} value={value}>
-          {label}
-        </option>
-      ))}
-    </Select>
-  );
-}
 
 export function Users() {
   const queryClient = useQueryClient();
@@ -144,15 +127,8 @@ export function Users() {
                               {user.email}
                             </span>
                           </td>
-                          <td className="td">
-                            <Roles
-                              user={user}
-                              saving={busy}
-                              disabled={isLastAdmin}
-                              onChange={(role) =>
-                                updateMutation.mutate({ id: user.id, payload: { role } })
-                              }
-                            />
+                          <td className="td text-ink">
+                            {ROLE_LABELS[user.role] ?? user.role}
                           </td>
                           <td className="td">
                             <Badge tone={user.is_active ? "green" : "neutral"}>
