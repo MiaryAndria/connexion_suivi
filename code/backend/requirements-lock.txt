@@ -1,0 +1,21 @@
+# Versions exactes validées en développement (Python 3.13, tests verts).
+# À utiliser lorsque le serveur dispose de la même version de Python :
+#   pip install -r requirements-lock.txt
+#
+# Sur un serveur avec un autre Python, préférer requirements.txt (bornes
+# souples) : certaines roues précompilées n'existent pas pour chaque version.
+fastapi==0.115.6
+uvicorn==0.34.0
+sqlalchemy==2.0.36
+psycopg==3.2.3
+psycopg-binary==3.2.3
+alembic==1.14.0
+pydantic==2.10.4
+pydantic-settings==2.7.0
+email-validator==2.2.0
+pwdlib==0.2.1
+argon2-cffi==23.1.0
+pyjwt==2.10.1
+slowapi==0.1.9
+httpx==0.28.1
+pytest==8.3.4
