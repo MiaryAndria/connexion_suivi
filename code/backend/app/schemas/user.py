@@ -69,3 +69,41 @@ class PasswordChange(BaseModel):
         if self.current_password == self.new_password:
             raise ValueError("Le nouveau mot de passe doit être différent de l'actuel.")
         return self
+
+
+class UserProfileUpdate(BaseModel):
+    """Édition d'un compte depuis sa page dédiée.
+
+    `admin_password` est le mot de passe de l'administrateur qui effectue la
+    modification : il est exigé pour toute modification, quelle qu'elle soit.
+    Un `new_password` vide signifie « conserver le mot de passe actuel ».
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    full_name: str | None = Field(default=None, min_length=2, max_length=120)
+    new_password: str | None = Field(default=None, max_length=128)
+    confirm_password: str | None = Field(default=None, max_length=128)
+    admin_password: str = Field(min_length=1, max_length=128)
+
+    @field_validator("full_name")
+    @classmethod
+    def _strip_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip()
+        return stripped or None
+
+    @model_validator(mode="after")
+    def _validate_new_password(self) -> "UserProfileUpdate":
+        new = (self.new_password or "").strip()
+        confirm = (self.confirm_password or "").strip()
+
+        if not new:
+            # Vide = on garde le mot de passe existant.
+            return self
+        if len(new) < 8:
+            raise ValueError("Le nouveau mot de passe doit contenir au moins 8 caractères.")
+        if new != confirm:
+            raise ValueError("Les deux mots de passe ne correspondent pas.")
+        return self

@@ -10,6 +10,7 @@ import { Register } from "../pages/Register";
 import { TopConsumers } from "../pages/TopConsumers";
 import { TopUrls } from "../pages/TopUrls";
 import { TrafficDashboard } from "../pages/TrafficDashboard";
+import { UserEdit } from "../pages/UserEdit";
 import { Users } from "../pages/Users";
 
 export function AppRouter() {
@@ -26,6 +27,7 @@ export function AppRouter() {
           <Route element={<AdminRoute />}>
             <Route path="/backoffice" element={<Backoffice />} />
             <Route path="/utilisateurs" element={<Users />} />
+            <Route path="/utilisateurs/:id" element={<UserEdit />} />
           </Route>
         </Route>
       </Route>

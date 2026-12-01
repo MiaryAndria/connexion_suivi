@@ -197,3 +197,53 @@ def delete_user(db: Session, user_id: int, *, current_user: User) -> None:
 
     users_repo.delete_user(db, user)
     db.commit()
+
+
+def get_user(db: Session, user_id: int) -> User:
+    user = users_repo.get(db, user_id)
+    if user is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable.")
+    return user
+
+
+def update_profile(
+    db: Session,
+    *,
+    admin: User,
+    user_id: int,
+    admin_password: str,
+    full_name: str | None,
+    new_password: str | None,
+) -> User:
+    """Modifie un compte depuis sa page dédiée.
+
+    L'administrateur doit confirmer avec SON propre mot de passe. Un
+    `new_password` vide laisse le mot de passe du compte inchangé.
+    """
+    if not verify_password(admin_password, admin.hashed_password):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Votre mot de passe administrateur est incorrect.",
+        )
+
+    user = get_user(db, user_id)
+
+    changed = False
+    if full_name and full_name != user.full_name:
+        user.full_name = full_name
+        changed = True
+
+    password = (new_password or "").strip()
+    if password:
+        user.hashed_password = hash_password(password)
+        users_repo.revoke_all_tokens(db, user.id)
+        changed = True
+
+    if not changed:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "Aucune modification à enregistrer."
+        )
+
+    users_repo.save(db, user)
+    db.commit()
+    return user

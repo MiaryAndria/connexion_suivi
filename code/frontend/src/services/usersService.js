@@ -7,15 +7,27 @@ export const usersService = {
     return data;
   },
 
+  async get(userId) {
+    const { data } = await api.get(`/users/${userId}`);
+    return data;
+  },
+
   async update(userId, payload) {
     const { data } = await api.patch(`/users/${userId}`, payload);
     return data;
   },
 
-  async resetPassword(userId, newPassword, confirmPassword) {
-    const { data } = await api.post(`/users/${userId}/password`, {
-      new_password: newPassword,
-      confirm_password: confirmPassword,
+  /**
+   * Édition depuis la page dédiée : nom et/ou mot de passe.
+   * `adminPassword` est le mot de passe de l'administrateur connecté.
+   * Un `newPassword` vide conserve le mot de passe existant.
+   */
+  async updateProfile(userId, { fullName, newPassword, confirmPassword, adminPassword }) {
+    const { data } = await api.put(`/users/${userId}/profile`, {
+      full_name: fullName ?? null,
+      new_password: newPassword || null,
+      confirm_password: confirmPassword || null,
+      admin_password: adminPassword,
     });
     return data;
   },

@@ -12,7 +12,7 @@ from app.db.session import get_db
 from app.models.enums import Role
 from app.models.user import User
 from app.schemas.common import Message
-from app.schemas.user import PasswordReset, UserAdminRead, UserUpdate
+from app.schemas.user import PasswordReset, UserAdminRead, UserProfileUpdate, UserUpdate
 from app.services import auth_service
 
 router = APIRouter(prefix="/users", tags=["Utilisateurs"])
@@ -64,3 +64,35 @@ def delete_user(
     """Suppression définitive d'un compte (sessions coupées en cascade)."""
     auth_service.delete_user(db, user_id, current_user=user)
     return Message(detail="Compte supprimé.")
+
+
+@router.get("/{user_id}", response_model=UserAdminRead)
+def get_user(
+    user_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(admin_only),
+) -> UserAdminRead:
+    return UserAdminRead.model_validate(auth_service.get_user(db, user_id))
+
+
+@router.put("/{user_id}/profile", response_model=UserAdminRead)
+def update_profile(
+    user_id: int,
+    payload: UserProfileUpdate,
+    db: Session = Depends(get_db),
+    user: User = Depends(admin_only),
+) -> UserAdminRead:
+    """Édition d'un compte : nom et/ou mot de passe.
+
+    Le mot de passe de l'administrateur est obligatoire. Un nouveau mot de
+    passe vide conserve celui qui existe déjà.
+    """
+    updated = auth_service.update_profile(
+        db,
+        admin=user,
+        user_id=user_id,
+        admin_password=payload.admin_password,
+        full_name=payload.full_name,
+        new_password=payload.new_password,
+    )
+    return UserAdminRead.model_validate(updated)

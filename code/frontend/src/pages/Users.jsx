@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 
 import { Badge } from "../components/ui/Badge";
 import { Card, CardHeader } from "../components/ui/Card";
 import { EmptyState, ErrorState } from "../components/ui/Feedback";
-import { Input, PasswordInput, Select } from "../components/ui/Form";
+import { PasswordInput, Select } from "../components/ui/Form";
 import { LoadingBar } from "../components/ui/LoadingBar";
 import { fmtFullDateTime } from "../lib/format";
 import { useAuth } from "../hooks/useAuth";
@@ -31,100 +32,33 @@ function Roles({ user, onChange, disabled, saving }) {
   );
 }
 
-function PasswordResetForm({ user, onDone, onCancel }) {
-  const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [error, setError] = useState("");
-
-  const mutation = useMutation({
-    mutationFn: () => usersService.resetPassword(user.id, password, confirm),
-    onSuccess: () => onDone(),
-    onError: (err) => setError(apiErrorMessage(err)),
-  });
-
-  return (
-    <div className="rounded-lg border border-line bg-surface-alt p-3">
-      <p className="mb-2 text-xs font-semibold text-ink">
-        Nouveau mot de passe pour {user.email}
-      </p>
-      <div className="grid gap-2 sm:grid-cols-2">
-        <PasswordInput
-          placeholder="Nouveau mot de passe (8 caractères min.)"
-          value={password}
-          autoComplete="new-password"
-          onChange={(event) => {
-            setPassword(event.target.value);
-            setError("");
-          }}
-        />
-        <PasswordInput
-          placeholder="Confirmer"
-          value={confirm}
-          autoComplete="new-password"
-          onChange={(event) => {
-            setConfirm(event.target.value);
-            setError("");
-          }}
-        />
-      </div>
-      {error ? <p className="mt-2 text-xs text-red-300">{error}</p> : null}
-      <div className="mt-2 flex gap-2">
-        <button
-          type="button"
-          className="btn-primary px-3 py-1.5 text-xs"
-          disabled={mutation.isPending || password.length < 8}
-          onClick={() => mutation.mutate()}
-        >
-          {mutation.isPending ? "Enregistrement…" : "Enregistrer"}
-        </button>
-        <button type="button" className="btn-ghost px-3 py-1.5 text-xs" onClick={onCancel}>
-          Annuler
-        </button>
-      </div>
-    </div>
-  );
-}
-
 export function Users() {
   const queryClient = useQueryClient();
   const { user: currentUser } = useAuth();
   const currentUserId = currentUser?.id ?? null;
-  const [resetting, setResetting] = useState(null);
-  const [rowError, setRowError] = useState("");
-  const [notice, setNotice] = useState("");
 
   const usersQuery = useQuery({
     queryKey: ["users"],
     queryFn: () => usersService.list(),
   });
 
+  function refresh() {
+    queryClient.invalidateQueries({ queryKey: ["users"] });
+  }
+
   const updateMutation = useMutation({
     mutationFn: ({ id, payload }) => usersService.update(id, payload),
-    onSuccess: (updated) => {
-      setRowError("");
-      setNotice(`Compte ${updated.email} mis à jour.`);
-      queryClient.invalidateQueries({ queryKey: ["users"] });
-    },
-    onError: (err) => setRowError(apiErrorMessage(err)),
+    onSuccess: refresh,
   });
 
   const deleteMutation = useMutation({
     mutationFn: (user) => usersService.remove(user.id),
-    onSuccess: (_, user) => {
-      setRowError("");
-      setNotice(`Compte ${user.email} supprimé.`);
-      queryClient.invalidateQueries({ queryKey: ["users"] });
-    },
-    onError: (err) => setRowError(apiErrorMessage(err)),
+    onSuccess: refresh,
   });
 
   const users = usersQuery.data ?? [];
-  const adminCount = users.filter((user) => user.role === "admin" && user.is_active).length;
-
-  function change(user, payload) {
-    setNotice("");
-    updateMutation.mutate({ id: user.id, payload });
-  }
+  const adminCount = users.filter((u) => u.role === "admin" && u.is_active).length;
+  const error = updateMutation.error ?? deleteMutation.error;
 
   function confirmDelete(user) {
     const ok = window.confirm(
@@ -139,19 +73,14 @@ export function Users() {
       <div>
         <h1 className="text-xl font-semibold text-ink">Utilisateurs</h1>
         <p className="mt-0.5 text-sm text-muted">
-          Rôles et mots de passe des comptes. Un lecteur n'a accès qu'à la consultation ;
-          le backoffice et cette page sont réservés aux administrateurs.
+          Rôles et activation des comptes. Le nom et le mot de passe se modifient
+          depuis la fiche de chaque utilisateur.
         </p>
       </div>
 
-      {rowError ? (
+      {error ? (
         <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">
-          {rowError}
-        </div>
-      ) : null}
-      {notice ? (
-        <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200">
-          {notice}
+          {apiErrorMessage(error)}
         </div>
       ) : null}
 
@@ -176,7 +105,7 @@ export function Users() {
                     <th className="th w-44">Rôle</th>
                     <th className="th w-32">État</th>
                     <th className="th w-40">Dernière connexion</th>
-                    <th className="th w-56 text-right">Actions</th>
+                    <th className="th w-64 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -205,7 +134,7 @@ export function Users() {
                         deleteMutation.isPending &&
                         deleteMutation.variables?.id === user.id;
 
-                      return [
+                      return (
                         <tr key={user.id} className="align-top">
                           <td className="td">
                             <span className="block font-medium text-ink">
@@ -220,7 +149,9 @@ export function Users() {
                               user={user}
                               saving={busy}
                               disabled={isLastAdmin}
-                              onChange={(role) => change(user, { role })}
+                              onChange={(role) =>
+                                updateMutation.mutate({ id: user.id, payload: { role } })
+                              }
                             />
                           </td>
                           <td className="td">
@@ -235,15 +166,12 @@ export function Users() {
                           </td>
                           <td className="td text-right">
                             <div className="flex justify-end gap-2">
-                              <button
-                                type="button"
+                              <Link
+                                to={`/utilisateurs/${user.id}`}
                                 className="btn-ghost px-2.5 py-1 text-xs"
-                                onClick={() =>
-                                  setResetting(resetting === user.id ? null : user.id)
-                                }
                               >
-                                Mot de passe
-                              </button>
+                                Modifier
+                              </Link>
                               <button
                                 type="button"
                                 className="btn-ghost px-2.5 py-1 text-xs"
@@ -254,7 +182,10 @@ export function Users() {
                                     : undefined
                                 }
                                 onClick={() =>
-                                  change(user, { is_active: !user.is_active })
+                                  updateMutation.mutate({
+                                    id: user.id,
+                                    payload: { is_active: !user.is_active },
+                                  })
                                 }
                               >
                                 {user.is_active ? "Désactiver" : "Réactiver"}
@@ -278,22 +209,8 @@ export function Users() {
                               </button>
                             </div>
                           </td>
-                        </tr>,
-                        resetting === user.id ? (
-                          <tr key={`${user.id}-reset`}>
-                            <td className="td pb-3" colSpan={5}>
-                              <PasswordResetForm
-                                user={user}
-                                onCancel={() => setResetting(null)}
-                                onDone={() => {
-                                  setResetting(null);
-                                  setNotice(`Mot de passe réinitialisé pour ${user.email}.`);
-                                }}
-                              />
-                            </td>
-                          </tr>
-                        ) : null,
-                      ];
+                        </tr>
+                      );
                     })
                   )}
                 </tbody>

@@ -278,3 +278,130 @@ def test_reader_cannot_delete_user(client, admin_headers, reader_headers):
 def test_delete_unknown_user_returns_404(client, admin_headers):
     response = client.delete("/api/v1/users/999999", headers=admin_headers)
     assert response.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Page dédiée : édition du profil (nom et/ou mot de passe)
+# ---------------------------------------------------------------------------
+def test_profile_requires_admin_password(client, admin_headers):
+    user_id = _reader_id(client, admin_headers)
+    response = client.put(
+        f"/api/v1/users/{user_id}/profile",
+        json={"full_name": "Nouveau Nom", "admin_password": "MauvaisMotDePasse"},
+        headers=admin_headers,
+    )
+    assert response.status_code == 400
+    assert "administrateur" in response.json()["detail"].lower()
+
+
+def test_profile_updates_name(client, admin_headers):
+    user_id = _reader_id(client, admin_headers)
+    response = client.put(
+        f"/api/v1/users/{user_id}/profile",
+        json={"full_name": "Nom Modifié", "admin_password": "Admin@1234"},
+        headers=admin_headers,
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["full_name"] == "Nom Modifié"
+
+
+def test_profile_empty_password_keeps_existing(client, admin_headers):
+    """Mot de passe vide = on conserve l'ancien."""
+    user_id = _reader_id(client, admin_headers)
+    response = client.put(
+        f"/api/v1/users/{user_id}/profile",
+        json={
+            "full_name": "Nom Seulement",
+            "new_password": "",
+            "confirm_password": "",
+            "admin_password": "Admin@1234",
+        },
+        headers=admin_headers,
+    )
+    assert response.status_code == 200, response.text
+
+    # L'ancien mot de passe fonctionne toujours.
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "lecteur@zital.mg", "password": "Zital@1234"},
+    )
+    assert login.status_code == 200
+
+
+def test_profile_changes_password(client, admin_headers):
+    user_id = _reader_id(client, admin_headers)
+    response = client.put(
+        f"/api/v1/users/{user_id}/profile",
+        json={
+            "new_password": "NouveauSecret1",
+            "confirm_password": "NouveauSecret1",
+            "admin_password": "Admin@1234",
+        },
+        headers=admin_headers,
+    )
+    assert response.status_code == 200, response.text
+
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "lecteur@zital.mg", "password": "NouveauSecret1"},
+    )
+    assert login.status_code == 200
+
+
+def test_profile_password_mismatch_rejected(client, admin_headers):
+    user_id = _reader_id(client, admin_headers)
+    response = client.put(
+        f"/api/v1/users/{user_id}/profile",
+        json={
+            "new_password": "NouveauSecret1",
+            "confirm_password": "Different123",
+            "admin_password": "Admin@1234",
+        },
+        headers=admin_headers,
+    )
+    assert response.status_code == 422
+
+
+def test_profile_short_password_rejected(client, admin_headers):
+    user_id = _reader_id(client, admin_headers)
+    response = client.put(
+        f"/api/v1/users/{user_id}/profile",
+        json={
+            "new_password": "court",
+            "confirm_password": "court",
+            "admin_password": "Admin@1234",
+        },
+        headers=admin_headers,
+    )
+    assert response.status_code == 422
+
+
+def test_profile_without_change_rejected(client, admin_headers):
+    """Nom identique et mot de passe vide : rien à enregistrer."""
+    user_id = _reader_id(client, admin_headers)
+    listing = client.get("/api/v1/users", headers=admin_headers).json()
+    current = next(u for u in listing if u["id"] == user_id)
+
+    response = client.put(
+        f"/api/v1/users/{user_id}/profile",
+        json={"full_name": current["full_name"], "admin_password": "Admin@1234"},
+        headers=admin_headers,
+    )
+    assert response.status_code == 400
+
+
+def test_reader_cannot_use_profile_route(client, admin_headers, reader_headers):
+    user_id = _reader_id(client, admin_headers)
+    response = client.put(
+        f"/api/v1/users/{user_id}/profile",
+        json={"full_name": "Pirate", "admin_password": "Zital@1234"},
+        headers=reader_headers,
+    )
+    assert response.status_code == 403
+
+
+def test_admin_can_fetch_single_user(client, admin_headers):
+    user_id = _reader_id(client, admin_headers)
+    response = client.get(f"/api/v1/users/{user_id}", headers=admin_headers)
+    assert response.status_code == 200
+    assert response.json()["email"] == "lecteur@zital.mg"
