@@ -100,9 +100,26 @@ if [[ ! -f .env ]]; then
     sed -i "s|^DATABASE_URL=.*|DATABASE_URL=postgresql+psycopg://${DB_USER}:${DB_PASSWORD}@localhost:5432/${DB_NAME}|" .env
     sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')|" .env
 
+    # L'origine publique conditionne le CORS et le cookie de session : on la
+    # pré-remplit avec l'adresse du serveur pour éviter un échec silencieux.
+    if [[ "$DOMAIN" != "_" ]]; then
+        sed -i "s|^FRONTEND_ORIGIN=.*|FRONTEND_ORIGIN=http://${DOMAIN}|" .env
+    else
+        SERVER_IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
+        if [[ -n "$SERVER_IP" ]]; then
+            sed -i "s|^FRONTEND_ORIGIN=.*|FRONTEND_ORIGIN=http://${SERVER_IP}|" .env
+        fi
+    fi
+
     echo
     echo "############################################################"
-    echo "# Le fichier .env vient d'être créé : il faut le compléter."
+    echo "# .env créé. DATABASE_URL, JWT_SECRET et FRONTEND_ORIGIN"
+    echo "# sont déjà remplis automatiquement."
+    echo "#"
+    echo "# Il ne reste QUE ces deux valeurs à saisir :"
+    echo "#   ES_API_KEY=<ta clé Elasticsearch>"
+    echo "#   ES_URL=<https://IP_DU_CLUSTER:9200>"
+    echo "#"
     echo "#   sudo nano $APP_DIR/code/backend/.env"
     echo "#"
     echo "# Puis relancer cette même commande."
