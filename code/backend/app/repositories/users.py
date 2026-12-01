@@ -46,6 +46,27 @@ def store_refresh_token(
     return token
 
 
+def purge_expired_tokens(db: Session, user_id: int | None = None) -> int:
+    """Supprime les jetons expirés ou révoqués.
+
+    Sans ce nettoyage, la table grossit indéfiniment : chaque connexion et
+    chaque rotation en ajoute une ligne, jamais supprimée.
+    """
+    now = datetime.now(timezone.utc)
+    stmt = select(RefreshToken).where(
+        (RefreshToken.expires_at <= now) | (RefreshToken.revoked_at.isnot(None))
+    )
+    if user_id is not None:
+        stmt = stmt.where(RefreshToken.user_id == user_id)
+
+    tokens = db.scalars(stmt).all()
+    for token in tokens:
+        db.delete(token)
+    if tokens:
+        db.flush()
+    return len(tokens)
+
+
 def get_refresh_token(db: Session, token_hash: str) -> RefreshToken | None:
     return db.scalar(select(RefreshToken).where(RefreshToken.token_hash == token_hash))
 

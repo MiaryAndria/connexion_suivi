@@ -30,6 +30,8 @@ def client_meta(request: Request) -> tuple[str | None, str | None]:
 
 
 def _issue_session(db: Session, user: User) -> tuple[str, str, int]:
+    # Purge opportuniste : évite que la table des jetons grossisse sans fin.
+    users_repo.purge_expired_tokens(db, user.id)
     access, expires_in = create_access_token(user.id, user.role.value)
     raw_refresh, digest, expires_at = generate_refresh_token()
     users_repo.store_refresh_token(db, user.id, digest, expires_at)
