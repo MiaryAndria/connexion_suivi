@@ -10,13 +10,14 @@ set -euo pipefail
 
 DOMAIN="${1:-_}"
 # Le port 80 peut déjà être pris (autre site sur le serveur). 8080 par défaut.
-#   2e argument : port HTTP
+#   2e argument : port HTTP du site
 #   3e argument : adresse d'écoute (vide = toutes les interfaces)
-# Sans adresse, Nginx écoute sur toutes les IP : une seule suffit pour le site,
-# et `hostname -I` donnera l'adresse à utiliser dans le navigateur.
-#   sudo bash install-ubuntu.sh <domaine_ou_->_ <port> <ip_ou_rien>
+#   4e argument : port interne de l'API (8100 par défaut, distinct des autres
+#                 applications du serveur qui utilisent souvent 8000)
+#   sudo bash install-ubuntu.sh <domaine_ou_->_ <port> <ip_ou_rien> <port_api>
 HTTP_PORT="${2:-8080}"
 BIND_ADDR="${3:-}"
+API_PORT="${4:-8100}"
 APP_DIR="/opt/dsi-infra"
 WEB_DIR="/var/www/dsi-infra"
 APP_USER="dsi"
@@ -174,11 +175,29 @@ sudo -u "$APP_USER" npm run build
 rsync -a --delete dist/ "$WEB_DIR/"
 chown -R root:www-data "$WEB_DIR"
 
-echo "== 7. API (systemd) =="
+echo "== 7. API (systemd, port ${API_PORT}) =="
+# Le port est écrit dans le .env : l'unité systemd le lit via ${API_PORT}.
+cd "$APP_DIR/code/backend"
+if grep -q '^API_PORT=' .env; then
+    sudo -u "$APP_USER" sed -i "s|^API_PORT=.*|API_PORT=${API_PORT}|" .env
+else
+    printf '\n# Port interne de l API ecoute par uvicorn (Nginx relaie vers celui-ci).\nAPI_PORT=%s\n' \
+        "${API_PORT}" | sudo -u "$APP_USER" tee -a .env >/dev/null
+fi
+
 cp "$APP_DIR/deploy/dsi-infra-api.service" /etc/systemd/system/dsi-infra-api.service
 systemctl daemon-reload
 systemctl enable dsi-infra-api
 systemctl restart dsi-infra-api
+
+# Vérifie que l'API répond vraiment avant de toucher à Nginx.
+sleep 3
+if curl -fsS "http://127.0.0.1:${API_PORT}/health" >/dev/null 2>&1; then
+    echo "(API joignable sur 127.0.0.1:${API_PORT})"
+else
+    echo "!! L'API ne répond pas sur 127.0.0.1:${API_PORT}."
+    echo "   Voir : journalctl -u dsi-infra-api -n 40 --no-pager"
+fi
 
 echo "== 8. Nginx (port ${HTTP_PORT}${BIND_ADDR:+, adresse ${BIND_ADDR}}) =="
 # Avec adresse : "172.27.28.60:8080". Sans : "8080" (toutes les interfaces).
@@ -189,6 +208,7 @@ else
 fi
 sed -e "s/dsi-infra.local/${DOMAIN}/" \
     -e "s/LISTEN_PLACEHOLDER/${LISTEN_VALUE}/" \
+    -e "s/API_PORT/${API_PORT}/g" \
     "$APP_DIR/deploy/nginx-dsi-infra.conf" > /etc/nginx/sites-available/dsi-infra
 ln -sf /etc/nginx/sites-available/dsi-infra /etc/nginx/sites-enabled/dsi-infra
 # Ne pas supprimer le site par défaut : sur ce serveur, le port 80 peut être

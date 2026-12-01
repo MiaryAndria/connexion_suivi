@@ -9,11 +9,13 @@ User=dsi
 Group=www-data
 WorkingDirectory=/opt/dsi-infra/code/backend
 EnvironmentFile=/opt/dsi-infra/code/backend/.env
+# API_PORT est défini dans le .env (8000 par défaut). Il doit être différent de
+# celui des autres applications du serveur (ex. chrome-monitoring).
 # Un seul worker : le référentiel filiales est mis en cache par processus et
-# le rate-limit SlowAPI est en mémoire. Passer à 2+ workers si besoin de débit.
+# le rate-limit SlowAPI est en mémoire.
 ExecStart=/opt/dsi-infra/code/backend/.venv/bin/uvicorn app.main:app \
     --host 127.0.0.1 \
-    --port 8000 \
+    --port ${API_PORT} \
     --proxy-headers \
     --forwarded-allow-ips=127.0.0.1
 Restart=always

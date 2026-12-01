@@ -126,11 +126,26 @@ sudo bash deploy/install-ubuntu.sh _ 8090
 # Choisir le port ET l'adresse d'écoute (si le serveur a plusieurs IP)
 sudo bash deploy/install-ubuntu.sh _ 8090 172.27.28.60
 
+# Changer aussi le port interne de l'API (si 8000 est déjà pris)
+sudo bash deploy/install-ubuntu.sh _ 8080 "" 8100
+
 # Nom de domaine sur le port 80
 sudo bash deploy/install-ubuntu.sh dsi.exemple.mg 80
 ```
 
-Arguments : `<domaine_ou_->_> <port_http> <adresse_ecoute_ou_rien>`.
+Arguments : `<domaine_ou_->_> <port_http> <adresse_ecoute_ou_rien> <port_api>`.
+
+**Le port interne de l'API** (4e argument, `8100` par défaut) est important : beaucoup
+de serveurs ont déjà une autre application sur `8000`. Nginx relaie `/api` vers ce port.
+Si une autre application écoute sur `8000`, sans ce réglage ton site renverrait
+`{"detail":"Not Found"}` — la requête partirait vers la mauvaise API.
+
+Vérifier ce qui écoute déjà :
+
+```bash
+sudo ss -tlnp | grep -E ':(80|8080|8000|8100) '
+```
+
 Sans adresse, Nginx écoute sur **toutes** les interfaces — c'est le cas le plus
 courant et le plus simple.
 
