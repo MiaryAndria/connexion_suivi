@@ -135,6 +135,34 @@ if [[ ! -f .env ]]; then
 fi
 
 echo "== 5. Migrations et référentiel =="
+# Garde-fou : si alembic_version annonce des migrations mais que les tables
+# n'existent pas (transaction annulée par un échec précédent), on repart d'un
+# marqueur vierge pour que `upgrade head` recrée réellement le schéma.
+HAS_FILIALES="$(sudo -u "$APP_USER" .venv/bin/python -c "
+from sqlalchemy import text
+from app.db.session import engine
+with engine.connect() as c:
+    print(c.execute(text(\"SELECT to_regclass('public.filiales') IS NOT NULL\")).scalar())
+" 2>/dev/null || echo False)"
+
+if [[ "$HAS_FILIALES" == "False" ]]; then
+    HAS_MARKER="$(sudo -u "$APP_USER" .venv/bin/python -c "
+from sqlalchemy import text
+from app.db.session import engine
+with engine.connect() as c:
+    print(c.execute(text(\"SELECT to_regclass('public.alembic_version') IS NOT NULL\")).scalar())
+" 2>/dev/null || echo False)"
+    if [[ "$HAS_MARKER" == "True" ]]; then
+        echo "(marqueur Alembic incohérent : réinitialisation du suivi des migrations)"
+        sudo -u "$APP_USER" .venv/bin/python -c "
+from sqlalchemy import text
+from app.db.session import engine
+with engine.begin() as c:
+    c.execute(text('DROP TABLE alembic_version'))
+"
+    fi
+fi
+
 sudo -u "$APP_USER" .venv/bin/alembic upgrade head
 sudo -u "$APP_USER" .venv/bin/python -m scripts.import_referentiel || \
     echo "(référentiel non importé : vérifie FILIALES_CSV_PATH et le CSV)"
