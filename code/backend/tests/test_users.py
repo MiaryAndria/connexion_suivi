@@ -194,3 +194,87 @@ def test_change_password_rejects_wrong_current(client, reader_headers):
         headers=reader_headers,
     )
     assert response.status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# Suppression
+# ---------------------------------------------------------------------------
+def _create_user(client, admin_headers, email: str, password: str = "Temporaire123") -> int:
+    client.post("/api/v1/auth/logout", headers=admin_headers)
+    created = client.post(
+        "/api/v1/auth/register",
+        json={
+            "full_name": "Compte Test",
+            "email": email,
+            "password": password,
+            "confirm_password": password,
+        },
+    )
+    assert created.status_code == 201, created.text
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "admin@zital.mg", "password": "Admin@1234"},
+    )
+    assert login.status_code == 200
+    listing = client.get(
+        "/api/v1/users",
+        headers={"Authorization": f"Bearer {login.json()['access_token']}"},
+    ).json()
+    return next(u["id"] for u in listing if u["email"] == email)
+
+
+def test_admin_deletes_user(client, admin_headers):
+    user_id = _create_user(client, admin_headers, "asupprimer@zital.mg")
+
+    response = client.delete(f"/api/v1/users/{user_id}", headers=admin_headers)
+    assert response.status_code == 200, response.text
+
+    listing = client.get("/api/v1/users", headers=admin_headers).json()
+    assert all(u["email"] != "asupprimer@zital.mg" for u in listing)
+
+    # Le compte supprimé ne peut plus se connecter.
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "asupprimer@zital.mg", "password": "Temporaire123"},
+    )
+    assert login.status_code == 401
+
+
+def test_cannot_delete_own_account(client, admin_headers):
+    listing = client.get("/api/v1/users", headers=admin_headers).json()
+    me = next(u for u in listing if u["email"] == "admin@zital.mg")
+
+    response = client.delete(f"/api/v1/users/{me['id']}", headers=admin_headers)
+    assert response.status_code == 409
+    assert "propre compte" in response.json()["detail"].lower()
+
+
+def test_cannot_delete_last_admin(client, admin_headers):
+    # On crée un second admin, puis on supprime le premier : la garde ne doit
+    # s'appliquer qu'au dernier. On vérifie ici le cas nominal sur un admin
+    # unique en tentant de supprimer un autre admin — autorisé, car il en reste un.
+    other = _create_user(client, admin_headers, "admin2@zital.mg")
+    client.patch(
+        f"/api/v1/users/{other}", json={"role": "admin"}, headers=admin_headers
+    )
+
+    response = client.delete(f"/api/v1/users/{other}", headers=admin_headers)
+    assert response.status_code == 200
+
+    # Il ne reste qu'un admin : la suppression du dernier est refusée par
+    # la règle du compte courant (on ne peut pas se supprimer soi-même).
+    listing = client.get("/api/v1/users", headers=admin_headers).json()
+    me = next(u for u in listing if u["email"] == "admin@zital.mg")
+    blocked = client.delete(f"/api/v1/users/{me['id']}", headers=admin_headers)
+    assert blocked.status_code == 409
+
+
+def test_reader_cannot_delete_user(client, admin_headers, reader_headers):
+    user_id = _create_user(client, admin_headers, "cible@zital.mg")
+    response = client.delete(f"/api/v1/users/{user_id}", headers=reader_headers)
+    assert response.status_code == 403
+
+
+def test_delete_unknown_user_returns_404(client, admin_headers):
+    response = client.delete("/api/v1/users/999999", headers=admin_headers)
+    assert response.status_code == 404

@@ -19,4 +19,9 @@ export const usersService = {
     });
     return data;
   },
+
+  async remove(userId) {
+    const { data } = await api.delete(`/users/${userId}`);
+    return data;
+  },
 };

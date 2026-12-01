@@ -7,6 +7,7 @@ import { EmptyState, ErrorState } from "../components/ui/Feedback";
 import { Input, PasswordInput, Select } from "../components/ui/Form";
 import { LoadingBar } from "../components/ui/LoadingBar";
 import { fmtFullDateTime } from "../lib/format";
+import { useAuth } from "../hooks/useAuth";
 import { apiErrorMessage } from "../services/api";
 import { authService } from "../services/authService";
 import { usersService } from "../services/usersService";
@@ -86,6 +87,8 @@ function PasswordResetForm({ user, onDone, onCancel }) {
 
 export function Users() {
   const queryClient = useQueryClient();
+  const { user: currentUser } = useAuth();
+  const currentUserId = currentUser?.id ?? null;
   const [resetting, setResetting] = useState(null);
   const [rowError, setRowError] = useState("");
   const [notice, setNotice] = useState("");
@@ -105,12 +108,30 @@ export function Users() {
     onError: (err) => setRowError(apiErrorMessage(err)),
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: (user) => usersService.remove(user.id),
+    onSuccess: (_, user) => {
+      setRowError("");
+      setNotice(`Compte ${user.email} supprimé.`);
+      queryClient.invalidateQueries({ queryKey: ["users"] });
+    },
+    onError: (err) => setRowError(apiErrorMessage(err)),
+  });
+
   const users = usersQuery.data ?? [];
   const adminCount = users.filter((user) => user.role === "admin" && user.is_active).length;
 
   function change(user, payload) {
     setNotice("");
     updateMutation.mutate({ id: user.id, payload });
+  }
+
+  function confirmDelete(user) {
+    const ok = window.confirm(
+      `Supprimer définitivement le compte ${user.email} ?\n\n` +
+        "Cette action est irréversible et ferme ses sessions ouvertes.",
+    );
+    if (ok) deleteMutation.mutate(user);
   }
 
   return (
@@ -180,6 +201,9 @@ export function Users() {
                       const busy =
                         updateMutation.isPending &&
                         updateMutation.variables?.id === user.id;
+                      const deleting =
+                        deleteMutation.isPending &&
+                        deleteMutation.variables?.id === user.id;
 
                       return [
                         <tr key={user.id} className="align-top">
@@ -234,6 +258,23 @@ export function Users() {
                                 }
                               >
                                 {user.is_active ? "Désactiver" : "Réactiver"}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-ghost px-2.5 py-1 text-xs text-red-300 hover:bg-red-500/10"
+                                disabled={
+                                  deleting || isLastAdmin || user.id === currentUserId
+                                }
+                                title={
+                                  user.id === currentUserId
+                                    ? "Impossible de supprimer votre propre compte"
+                                    : isLastAdmin
+                                      ? "Dernier administrateur actif : suppression impossible"
+                                      : "Supprimer définitivement ce compte"
+                                }
+                                onClick={() => confirmDelete(user)}
+                              >
+                                {deleting ? "Suppression…" : "Supprimer"}
                               </button>
                             </div>
                           </td>

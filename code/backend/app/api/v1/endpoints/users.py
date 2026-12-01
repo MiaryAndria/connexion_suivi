@@ -53,3 +53,14 @@ def reset_password(
 ) -> Message:
     auth_service.reset_password(db, user_id, payload.new_password)
     return Message(detail="Mot de passe réinitialisé.")
+
+
+@router.delete("/{user_id}", response_model=Message)
+def delete_user(
+    user_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(admin_only),
+) -> Message:
+    """Suppression définitive d'un compte (sessions coupées en cascade)."""
+    auth_service.delete_user(db, user_id, current_user=user)
+    return Message(detail="Compte supprimé.")

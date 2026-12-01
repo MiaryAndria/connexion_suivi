@@ -174,3 +174,26 @@ def change_own_password(
     # On garde la session courante en vie, on coupe les autres.
     users_repo.revoke_all_tokens(db, user.id)
     db.commit()
+
+
+def delete_user(db: Session, user_id: int, *, current_user: User) -> None:
+    """Supprime un compte.
+
+    Garde-fous :
+      - on ne peut pas supprimer son propre compte (perte d'accès immédiate) ;
+      - on ne peut pas supprimer le dernier administrateur actif.
+    """
+    if user_id == current_user.id:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Impossible de supprimer votre propre compte."
+        )
+
+    user = users_repo.get(db, user_id)
+    if user is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable.")
+
+    if user.role == Role.admin and user.is_active:
+        _ensure_not_last_admin(db, user)
+
+    users_repo.delete_user(db, user)
+    db.commit()

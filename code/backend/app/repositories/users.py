@@ -102,3 +102,8 @@ def revoke_all_tokens(db: Session, user_id: int) -> None:
     for token in tokens:
         token.revoked_at = now
         db.add(token)
+
+
+def delete_user(db: Session, user: User) -> None:
+    """Supprime un compte ; ses jetons de session partent en cascade."""
+    db.delete(user)
