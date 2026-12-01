@@ -46,7 +46,6 @@ id -u "$APP_USER" >/dev/null 2>&1 \
     || useradd --system --create-home --shell /usr/sbin/nologin "$APP_USER"
 # Sans ce chown, `sudo -u dsi pip install` échoue : le dépôt appartient à root.
 chown -R "$APP_USER":www-data "$APP_DIR"
-chmod +x "$APP_DIR"/deploy/*.sh
 
 mkdir -p "$WEB_DIR"
 chown -R "$APP_USER":www-data "$WEB_DIR"
