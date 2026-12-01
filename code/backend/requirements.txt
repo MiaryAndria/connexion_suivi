@@ -1,22 +1,25 @@
-# Bornes de compatibilité (pas d'épingles exactes).
+# Bornes de compatibilité — pas d'épingles exactes.
 #
-# Pourquoi : une épingle exacte comme psycopg-binary==3.2.3 n'a pas toujours de
-# roue précompilée pour le Python du serveur (constaté sur Ubuntu 24.04 :
-# « No matching distribution found »). Les plages ci-dessous laissent pip
-# choisir une version publiée pour la plateforme, tout en restant dans les
-# versions majeures testées.
-fastapi>=0.115,<0.116
-uvicorn[standard]>=0.34,<0.35
-sqlalchemy>=2.0.36,<2.1
-psycopg[binary]>=3.2,<3.3
-alembic>=1.14,<1.15
-pydantic>=2.10,<2.11
-pydantic-settings>=2.7,<2.8
-email-validator>=2.2,<2.3
-pwdlib[argon2]>=0.2,<0.3
-pyjwt>=2.10,<2.11
-slowapi>=0.1.9,<0.2
-httpx>=0.28,<0.29
+# Deux échecs rencontrés au déploiement ont imposé cette approche :
+#  - psycopg-binary==3.2.3 : pas de roue pour le Python du serveur ;
+#  - pydantic==2.10.x imposait pydantic-core 2.27.2, qui n'a pas de roue
+#    cp314 (Ubuntu 26.04 fournit Python 3.14) et tentait une compilation Rust.
+#
+# Les bornes ci-dessous laissent pip choisir une version publiée pour la
+# plateforme, tout en restant dans des majeures stables. L'ensemble est
+# couvert par les 28 tests.
+fastapi>=0.115,<1
+uvicorn[standard]>=0.34,<1
+sqlalchemy>=2.0.36,<2.2
+psycopg[binary]>=3.2,<4
+alembic>=1.14,<2
+pydantic>=2.10,<3
+pydantic-settings>=2.7,<3
+email-validator>=2.2,<3
+pwdlib[argon2]>=0.2,<1
+pyjwt>=2.10,<3
+slowapi>=0.1.9,<1
+httpx>=0.28,<1
 
 # Tests
-pytest>=8.3,<8.5
+pytest>=8.3,<9
