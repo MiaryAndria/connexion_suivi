@@ -117,12 +117,26 @@ sudo -u postgres psql -c "ALTER ROLE dsi_app PASSWORD 'TON_MOT_DE_PASSE';"
 ```bash
 cd /opt/dsi-infra
 
-# Accès par IP (cas le plus courant en réseau interne)
+# Accès par IP, port 8080 (si le port 80 est déjà utilisé sur le serveur)
 sudo bash deploy/install-ubuntu.sh
 
-# ou accès par nom de domaine
-sudo bash deploy/install-ubuntu.sh dsi.exemple.mg
+# ou en choisissant le port
+sudo bash deploy/install-ubuntu.sh _ 8090
+
+# ou accès par nom de domaine, port 80
+sudo bash deploy/install-ubuntu.sh dsi.exemple.mg 80
 ```
+
+Le deuxième argument est le **port HTTP** (8080 par défaut). Il est reporté à la fois
+dans le site Nginx et dans l'URL affichée en fin d'installation. Pense à ouvrir ce port
+dans le pare-feu :
+
+```bash
+sudo ufw allow 8080/tcp
+```
+
+> Le site Nginx par défaut n'est plus supprimé : si une autre application occupe déjà
+> le port 80 sur ce serveur, elle continue de fonctionner.
 
 Le script enchaîne :
 
@@ -133,7 +147,7 @@ Le script enchaîne :
 5. `alembic upgrade head` puis import du référentiel filiales ;
 6. `npm ci` + `npm run build` → copie dans `/var/www/dsi-infra` ;
 7. service systemd `dsi-infra-api` (activé au démarrage) ;
-8. site Nginx (activé au démarrage).
+8. site Nginx sur le port choisi (activé au démarrage).
 
 > **Premier lancement** : le script crée le `.env` puis **s'arrête** pour que tu le
 > complètes (clé Elasticsearch notamment). Édite-le puis relance exactement la même

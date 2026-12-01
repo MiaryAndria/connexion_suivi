@@ -9,6 +9,9 @@
 set -euo pipefail
 
 DOMAIN="${1:-_}"
+# Le port 80 peut déjà être pris (autre site sur le serveur). 8080 par défaut,
+# surchargeable : sudo bash install-ubuntu.sh <domaine_ou_->_ <port>
+HTTP_PORT="${2:-8080}"
 APP_DIR="/opt/dsi-infra"
 WEB_DIR="/var/www/dsi-infra"
 APP_USER="dsi"
@@ -144,11 +147,12 @@ systemctl daemon-reload
 systemctl enable dsi-infra-api
 systemctl restart dsi-infra-api
 
-echo "== 8. Nginx =="
-sed "s/dsi-infra.local/${DOMAIN}/" "$APP_DIR/deploy/nginx-dsi-infra.conf" \
-    > /etc/nginx/sites-available/dsi-infra
+echo "== 8. Nginx (port ${HTTP_PORT}) =="
+sed -e "s/dsi-infra.local/${DOMAIN}/" -e "s/PORT_PLACEHOLDER/${HTTP_PORT}/" \
+    "$APP_DIR/deploy/nginx-dsi-infra.conf" > /etc/nginx/sites-available/dsi-infra
 ln -sf /etc/nginx/sites-available/dsi-infra /etc/nginx/sites-enabled/dsi-infra
-rm -f /etc/nginx/sites-enabled/default
+# Ne pas supprimer le site par défaut : sur ce serveur, le port 80 peut être
+# utilisé par une autre application. On vérifie seulement les conflits.
 nginx -t
 systemctl enable nginx
 systemctl reload nginx
@@ -157,7 +161,7 @@ IP="$(hostname -I | awk '{print $1}')"
 echo
 echo "Installation terminée."
 echo
-echo "  Application : http://${IP}/"
+echo "  Application : http://${IP}:${HTTP_PORT}/"
 echo "  API santé   : curl http://127.0.0.1:8000/health"
 echo "  Statut API  : systemctl status dsi-infra-api"
 echo "  Logs API    : journalctl -u dsi-infra-api -f"
