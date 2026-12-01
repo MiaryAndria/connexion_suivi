@@ -8,7 +8,7 @@ from app.db.session import get_db
 from app.models.user import User
 from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse
 from app.schemas.common import Message
-from app.schemas.user import UserRead
+from app.schemas.user import PasswordChange, UserRead
 from app.services import auth_service
 
 router = APIRouter(prefix="/auth", tags=["Authentification"])
@@ -87,3 +87,16 @@ def logout(
 @router.get("/me", response_model=UserRead)
 def me(user: User = Depends(get_current_user)) -> UserRead:
     return UserRead.model_validate(user)
+
+
+@router.post("/change-password", response_model=Message)
+def change_password(
+    payload: PasswordChange,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> Message:
+    """Changement de son propre mot de passe (tous les rôles)."""
+    auth_service.change_own_password(
+        db, user, payload.current_password, payload.new_password
+    )
+    return Message(detail="Mot de passe modifié.")

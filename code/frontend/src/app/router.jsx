@@ -10,6 +10,7 @@ import { Register } from "../pages/Register";
 import { TopConsumers } from "../pages/TopConsumers";
 import { TopUrls } from "../pages/TopUrls";
 import { TrafficDashboard } from "../pages/TrafficDashboard";
+import { Users } from "../pages/Users";
 
 export function AppRouter() {
   return (
@@ -24,6 +25,7 @@ export function AppRouter() {
           <Route path="/top/filiales/:name" element={<FilialeEquipments />} />
           <Route element={<AdminRoute />}>
             <Route path="/backoffice" element={<Backoffice />} />
+            <Route path="/utilisateurs" element={<Users />} />
           </Route>
         </Route>
       </Route>

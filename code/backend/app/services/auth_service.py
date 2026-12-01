@@ -90,3 +90,85 @@ def logout(db: Session, raw_token: str | None) -> None:
         if token is not None:
             users_repo.revoke_refresh_token(db, token)
     db.commit()
+
+
+# ---------------------------------------------------------------------------
+# Gestion des comptes (administrateur)
+# ---------------------------------------------------------------------------
+def list_users(db: Session) -> list[User]:
+    return users_repo.list_all(db)
+
+
+def _ensure_not_last_admin(db: Session, user: User) -> None:
+    """Empêche de retirer le dernier administrateur actif.
+
+    Sans cette garde, un admin pourrait se rétrograder ou se désactiver et
+    personne ne pourrait plus accéder au backoffice.
+    """
+    if users_repo.count_active_admins(db, exclude_id=user.id) == 0:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Impossible : c'est le dernier administrateur actif.",
+        )
+
+
+def update_user(
+    db: Session,
+    user_id: int,
+    *,
+    full_name: str | None = None,
+    role: Role | None = None,
+    is_active: bool | None = None,
+) -> User:
+    user = users_repo.get(db, user_id)
+    if user is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable.")
+
+    loses_admin = (role is not None and role != Role.admin and user.role == Role.admin) or (
+        is_active is False and user.is_active and user.role == Role.admin
+    )
+    if loses_admin:
+        _ensure_not_last_admin(db, user)
+
+    if full_name is not None:
+        user.full_name = full_name
+    if role is not None:
+        user.role = role
+    if is_active is not None:
+        user.is_active = is_active
+        if is_active is False:
+            # Une désactivation coupe aussi les sessions ouvertes.
+            users_repo.revoke_all_tokens(db, user.id)
+
+    users_repo.save(db, user)
+    db.commit()
+    return user
+
+
+def reset_password(db: Session, user_id: int, new_password: str) -> User:
+    """Réinitialisation par un administrateur, sans connaître l'ancien."""
+    user = users_repo.get(db, user_id)
+    if user is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable.")
+
+    user.hashed_password = hash_password(new_password)
+    users_repo.save(db, user)
+    # Les sessions ouvertes doivent être renouvelées avec le nouveau secret.
+    users_repo.revoke_all_tokens(db, user.id)
+    db.commit()
+    return user
+
+
+def change_own_password(
+    db: Session, user: User, current_password: str, new_password: str
+) -> None:
+    if not verify_password(current_password, user.hashed_password):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "Le mot de passe actuel est incorrect."
+        )
+
+    user.hashed_password = hash_password(new_password)
+    users_repo.save(db, user)
+    # On garde la session courante en vie, on coupe les autres.
+    users_repo.revoke_all_tokens(db, user.id)
+    db.commit()

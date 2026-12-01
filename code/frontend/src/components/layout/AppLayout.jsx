@@ -17,6 +17,12 @@ const BACKOFFICE_NAV = {
   icon: "M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1-1.6 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.6-1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z",
 };
 
+const USERS_NAV = {
+  to: "/utilisateurs",
+  label: "Utilisateurs",
+  icon: "M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zM22 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75",
+};
+
 function NavIcon({ path }) {
   return (
     <svg
@@ -40,7 +46,7 @@ export function AppLayout() {
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const navItems =
-    user?.role === "admin" ? [...BASE_NAV, BACKOFFICE_NAV] : BASE_NAV;
+    user?.role === "admin" ? [...BASE_NAV, USERS_NAV, BACKOFFICE_NAV] : BASE_NAV;
 
   // `/top` est un préfixe de `/top/urls` : sans test explicite, les deux liens
   // s'allument en même temps. On décide donc nous-mêmes du lien actif.

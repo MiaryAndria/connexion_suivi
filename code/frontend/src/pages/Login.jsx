@@ -130,12 +130,6 @@ export function Login() {
               Créer un compte
             </Link>
           </p>
-
-          <div className="mt-6 rounded-lg border border-line bg-surface p-3 text-xs text-muted">
-            <p className="font-semibold text-ink">Comptes de démonstration</p>
-            <p className="mt-1">admin@zital.mg / Admin@1234</p>
-            <p>lecteur@zital.mg / Zital@1234</p>
-          </div>
         </div>
       </div>
     </div>

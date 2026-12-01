@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.models.enums import Role
 from app.models.user import RefreshToken, User
 
 
@@ -52,4 +53,31 @@ def get_refresh_token(db: Session, token_hash: str) -> RefreshToken | None:
 def revoke_refresh_token(db: Session, token: RefreshToken) -> None:
     if token.revoked_at is None:
         token.revoked_at = datetime.now(timezone.utc)
+        db.add(token)
+
+
+def list_all(db: Session) -> list[User]:
+    return list(db.scalars(select(User).order_by(func.lower(User.email))))
+
+
+def count_active_admins(db: Session, exclude_id: int | None = None) -> int:
+    """Nombre d'administrateurs actifs (sert à éviter de se verrouiller dehors)."""
+    stmt = select(func.count(User.id)).where(
+        User.role == Role.admin, User.is_active.is_(True)
+    )
+    if exclude_id is not None:
+        stmt = stmt.where(User.id != exclude_id)
+    return db.scalar(stmt) or 0
+
+
+def revoke_all_tokens(db: Session, user_id: int) -> None:
+    """Invalide les sessions ouvertes (après changement de mot de passe)."""
+    now = datetime.now(timezone.utc)
+    tokens = db.scalars(
+        select(RefreshToken).where(
+            RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None)
+        )
+    ).all()
+    for token in tokens:
+        token.revoked_at = now
         db.add(token)

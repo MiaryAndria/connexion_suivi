@@ -36,6 +36,7 @@ ne contient que les comptes utilisateurs et le référentiel filiales → résea
 | `/top` — **Top consommateurs** | Filiales classées par consommation, clic vers leurs équipements |
 | `/top/filiales/:nom` | Équipements (IP / noms) de la filiale, recherche, graphique en barres |
 | `/backoffice` — **Admin** | Connexion Elasticsearch, index et champs, test, libellés, couleurs |
+| `/utilisateurs` — **Admin** | Rôles, activation/désactivation et mots de passe des comptes |
 
 Thème sombre, actualisation automatique configurable (30 s par défaut), interface en
 français.
@@ -91,6 +92,18 @@ français.
 - Correspondance des interfaces Fortinet → libellés affichés.
 - **Couleurs des courbes** par sortie (format `#RRGGBB`, validé côté serveur).
 - Intervalle d'actualisation du frontend.
+
+### Utilisateurs (admin)
+
+- Liste des comptes : email, nom, rôle, état, dernière connexion.
+- **Changer le rôle** (`admin` / `lecteur`) — un lecteur ne voit ni le backoffice
+  ni cette page, et l'API refuse ses appels (403).
+- **Réinitialiser un mot de passe** sans connaître l'ancien ; les sessions ouvertes
+  du compte sont invalidées.
+- **Désactiver / réactiver** un compte (un compte désactivé ne peut plus se connecter).
+- **Changer son propre mot de passe** (tous les rôles, depuis cette page).
+- Garde-fou : impossible de rétrograder ou désactiver le **dernier administrateur actif**,
+  ce qui éviterait de se verrouiller dehors.
 
 Les valeurs du backoffice sont stockées dans `app_settings` et **surchargent le `.env`**,
 sans redémarrage de l'API.

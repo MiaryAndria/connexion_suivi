@@ -27,6 +27,15 @@ export const authService = {
     return data;
   },
 
+  async changePassword(currentPassword, newPassword, confirmPassword) {
+    const { data } = await api.post("/auth/change-password", {
+      current_password: currentPassword,
+      new_password: newPassword,
+      confirm_password: confirmPassword,
+    });
+    return data;
+  },
+
   async restoreSession() {
     const token = await refreshAccessToken();
     if (!token) return null;
